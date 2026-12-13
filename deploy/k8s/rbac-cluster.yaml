@@ -1,0 +1,73 @@
+# Read-only access for vks-validator on a VKS (workload) cluster. Apply on every cluster to validate.
+# No Secret can be read, nothing can be created except the SelfSubjectAccessReview the API server
+# answers in memory (SEC-12 uses it to prove what this account may NOT do).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vks-validator
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vks-validator
+  namespace: vks-validator
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: vks-validator-readonly
+rules:
+  - apiGroups: [""]
+    resources: [nodes, pods, namespaces, events, endpoints, services, persistentvolumes, persistentvolumeclaims, resourcequotas, limitranges]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [deployments, daemonsets, statefulsets, replicasets]
+    verbs: [get, list]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies, ingresses, ingressclasses]
+    verbs: [get, list]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses, csidrivers, csinodes, volumeattachments]
+    verbs: [get, list]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterroles, clusterrolebindings, roles, rolebindings]
+    verbs: [get, list]
+  - apiGroups: [admissionregistration.k8s.io]
+    resources: [validatingwebhookconfigurations, mutatingwebhookconfigurations]
+    verbs: [get, list]
+  - apiGroups: [apiregistration.k8s.io]
+    resources: [apiservices]
+    verbs: [get, list]
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list]
+  - apiGroups: [metrics.k8s.io]
+    resources: [nodes, pods]
+    verbs: [get, list]
+  - apiGroups: [packaging.carvel.dev]
+    resources: [packageinstalls, packagerepositories]
+    verbs: [get, list]
+  - apiGroups: [velero.io]
+    resources: [backups, schedules, backupstoragelocations]
+    verbs: [get, list]
+  - nonResourceURLs: [/version, /readyz, /readyz/*, /livez, /livez/*, /metrics]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: vks-validator-readonly
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: vks-validator-readonly
+subjects:
+  - kind: ServiceAccount
+    name: vks-validator
+    namespace: vks-validator

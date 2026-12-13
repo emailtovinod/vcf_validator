@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VKS validation report: {{ run.site }} ({{ card.verdict }})</title>
+<style>
+:root{--ink:#1c2430;--muted:#5b6675;--line:#d9dee5;--bg:#f5f6f8;--card:#fff;--pass:#1f7a4d;--warn:#9a6200;--fail:#b3261e;--error:#7b2fa0;--skip:#5b6675;--info:#1d5fa8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:24px 20px 56px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:36px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--line)}
+h3{font-size:15px;margin:0}p{margin:6px 0}.muted{color:var(--muted)}small{color:var(--muted)}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;overflow-wrap:anywhere}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 18px;margin:12px 0}
+.verdict{border-left:10px solid var(--skip);display:flex;gap:28px;align-items:center;flex-wrap:wrap}
+.verdict.go{border-color:var(--pass)}.verdict.go-with-conditions{border-color:var(--warn)}.verdict.no-go{border-color:var(--fail)}
+.verdict .word{font-size:34px;font-weight:700;letter-spacing:.5px}
+.go .word{color:var(--pass)}.go-with-conditions .word{color:var(--warn)}.no-go .word{color:var(--fail)}
+.score{font-size:34px;font-weight:700}.verdict ul{margin:4px 0 0;padding-left:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+table{border-collapse:collapse;width:100%;background:var(--card)}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);background:#eef0f3}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.kv td:first-child{color:var(--muted);width:38%}
+.counts{display:flex;gap:10px;flex-wrap:wrap}.count{flex:1 1 110px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.count b{display:block;font-size:24px}
+.badge{display:inline-block;min-width:54px;text-align:center;padding:1px 8px;border-radius:4px;font-size:12px;font-weight:700;color:#fff}
+.PASS{background:var(--pass)}.WARN{background:var(--warn)}.FAIL{background:var(--fail)}.ERROR{background:var(--error)}.SKIP{background:var(--skip)}.INFO{background:var(--info)}
+.sev{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 6px;text-transform:uppercase}
+.sev.critical{border-color:var(--fail);color:var(--fail);font-weight:700}
+.bar{background:#e6e9ee;border-radius:4px;height:10px;min-width:120px}.bar i{display:block;height:10px;border-radius:4px;background:var(--pass)}
+.bar i.mid{background:var(--warn)}.bar i.low{background:var(--fail)}
+.finding{border-left:6px solid var(--skip)}.finding.s-FAIL{border-color:var(--fail)}.finding.s-ERROR{border-color:var(--error)}.finding.s-WARN{border-color:var(--warn)}
+.finding header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+dl{display:grid;grid-template-columns:150px 1fr;gap:4px 14px;margin:0}dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+dd ul{margin:0;padding-left:18px}
+details{background:var(--card);border:1px solid var(--line);border-radius:8px;margin:8px 0}
+summary{cursor:pointer;padding:10px 14px;font-weight:600}details table{border-top:1px solid var(--line)}
+.sign td{height:44px}.note{border-left:6px solid var(--warn)}
+@media print{body{background:#fff}details{break-inside:avoid}.finding{break-inside:avoid}details:not([open])>*:not(summary){display:block}}
+</style>
+</head>
+<body>
+<main>
+<h1>VKS on VCF validation report</h1>
+<p class="muted">Site <b>{{ run.site }}</b> ({{ run.environment }}) &middot; run {{ run.id }} &middot; {{ run.started }}</p>
+
+<section class="panel verdict {{ verdict_class }}">
+  <div><small>Verdict</small><div class="word">{{ card.verdict }}</div></div>
+  <div><small>Overall score</small><div class="score">{{ card.overall_score if card.overall_score is not none else "n/a" }}</div></div>
+  <div style="flex:1 1 320px"><small>Why</small><ul>{% for reason in card.reasons %}<li>{{ reason }}</li>{% endfor %}</ul></div>
+</section>
+{% if run.mode == "fixture" %}
+<section class="panel note"><b>Replay run.</b> This report was produced from recorded fixture data, not from a live environment.</section>
+{% endif %}
+{% if not doc.tool.matrix_authoritative %}
+<section class="panel note"><b>Sample compatibility data.</b> The bundled compatibility matrix (as of {{ doc.tool.matrix_as_of }}) is the shipped sample. Version checks based on it are not a Broadcom support statement; see OPS-05.</section>
+{% endif %}
+
+<div class="counts">
+{% for status in ["PASS","WARN","FAIL","ERROR","SKIP","INFO"] %}
+  <div class="count"><span class="badge {{ status }}">{{ status }}</span><b>{{ card.counts[status] }}</b></div>
+{% endfor %}
+</div>
+
+<h2>1. Run facts</h2>
+<div class="grid">
+<table class="kv">
+  <tr><td>SLO profile</td><td>{{ run.profile }} ({{ run.availability_target }})</td></tr>
+  <tr><td>Tiers executed</td><td>{{ run.tiers | join(", ") }}</td></tr>
+  <tr><td>Clusters</td><td>{{ run.clusters | join(", ") or "none" }}</td></tr>
+  <tr><td>Operator</td><td>{{ run.operator }}</td></tr>
+  <tr><td>Started / finished</td><td>{{ run.started }} / {{ run.finished }} ({{ run.duration_s }} s)</td></tr>
+  <tr><td>Evaluated at</td><td>{{ run.evaluated_at }}</td></tr>
+  <tr><td>Tool</td><td>{{ doc.tool.name }} {{ doc.tool.version }}; matrix as of {{ doc.tool.matrix_as_of }}</td></tr>
+  {% if run.only %}<tr><td>Limited to</td><td>{{ run.only | join(", ") }} (partial run)</td></tr>{% endif %}
+</table>
+<table class="kv">
+  <tr><th colspan="2">Discovered</th></tr>
+  {% for name, version in doc.discovery.versions.items() %}<tr><td>{{ name }}</td><td class="mono">{{ version }}</td></tr>{% endfor %}
+  {% for key, value in doc.discovery.topology.items() %}<tr><td>{{ key | replace("_", " ") }}</td><td>{{ value if value is string else value | join(", ") }}</td></tr>{% endfor %}
+  {% for note in doc.discovery.notes %}<tr><td>note</td><td>{{ note }}</td></tr>{% endfor %}
+</table>
+</div>
+
+<h2>2. Domain scorecard</h2>
+<table>
+<tr><th>Domain</th><th class="num">Score</th><th></th><th class="num">Weight</th><th class="num">Pass</th><th class="num">Warn</th><th class="num">Fail</th><th class="num">Error</th><th class="num">Skip</th></tr>
+{% for d in card.domains %}
+<tr><td><b>{{ d.domain }}</b> {{ d.name }}</td>
+<td class="num">{{ d.score if d.score is not none else "n/a" }}</td>
+<td>{% if d.score is not none %}<div class="bar"><i class="{{ 'low' if d.score < 70 else ('mid' if d.score < 90 else '') }}" style="width:{{ d.score }}%"></i></div>{% endif %}</td>
+<td class="num">{{ d.weight }}</td><td class="num">{{ d.counts.PASS }}</td><td class="num">{{ d.counts.WARN }}</td><td class="num">{{ d.counts.FAIL }}</td><td class="num">{{ d.counts.ERROR }}</td><td class="num">{{ d.counts.SKIP }}</td></tr>
+{% endfor %}
+</table>
+<p><small>Score = 100 &times; &Sigma;(weight &times; points) / &Sigma;(weight). Points: PASS 1, WARN 0.5, FAIL 0, ERROR 0; SKIP and INFO are not counted. Weights: critical 5, major 3, minor 1. Overall = average of domain scores weighted by the domain weight.</small></p>
+
+<h2>3. Needs attention ({{ attention | length }})</h2>
+{% if not attention %}<p>No failed, errored or warning check.</p>{% endif %}
+{% for r in attention %}
+<article class="panel finding s-{{ r.status }}">
+  <header><span class="badge {{ r.status }}">{{ r.status }}</span><span class="sev {{ r.severity }}">{{ r.severity }}</span>
+  <h3>{{ r.id }} &middot; {{ r.title }}</h3><span class="muted">target: {{ r.target }} &middot; {{ r.tier }} &middot; {{ r.mode }}</span></header>
+  <dl>
+    <dt>Observed</dt><dd>{{ r.observed }}</dd>
+    <dt>Expected</dt><dd>{{ r.expected }}</dd>
+    {% if r.evidence %}<dt>Evidence</dt><dd><ul>{% for e in r.evidence %}<li>{{ e }}</li>{% endfor %}</ul></dd>{% endif %}
+    {% if r.remediation %}<dt>Remediation</dt><dd>{{ r.remediation }}</dd>{% endif %}
+    {% if r.verify %}<dt>Verify by hand</dt><dd class="mono">{{ r.verify }}</dd>{% endif %}
+    {% if r.reference %}<dt>Reference</dt><dd>{{ r.reference }}</dd>{% endif %}
+    {% if r.error_code %}<dt>Error code</dt><dd class="mono">{{ r.error_code }} (see TROUBLESHOOTING.md)</dd>{% endif %}
+  </dl>
+</article>
+{% endfor %}
+
+<h2>4. Not covered by this run</h2>
+{% if doc.coverage_gaps %}<section class="panel note"><ul>{% for gap in doc.coverage_gaps %}<li>{{ gap }}</li>{% endfor %}</ul></section>{% endif %}
+{% if skipped %}
+<details><summary>{{ skipped | length }} skipped check(s), with reasons</summary>
+<table><tr><th>ID</th><th>Check</th><th>Target</th><th>Tier</th><th>Reason</th><th>Verify by hand</th></tr>
+{% for r in skipped %}<tr><td class="mono">{{ r.id }}</td><td>{{ r.title }}</td><td>{{ r.target }}</td><td>{{ r.tier }}</td><td>{{ r.observed }}</td><td class="mono">{{ r.verify }}</td></tr>{% endfor %}
+</table></details>
+{% else %}<p>Every selected check ran.</p>{% endif %}
+
+<h2>5. All results by domain</h2>
+{% for domain, results in by_domain.items() %}
+<details><summary>{{ domain }} &middot; {{ results | length }} result(s)</summary>
+<table><tr><th>ID</th><th>Check</th><th>Target</th><th>Status</th><th>Severity</th><th>Observed</th><th>Expected</th><th>Evidence and manual verification</th></tr>
+{% for r in results %}
+<tr><td class="mono">{{ r.id }}</td><td>{{ r.title }}</td><td>{{ r.target }}</td><td><span class="badge {{ r.status }}">{{ r.status }}</span></td><td>{{ r.severity }}</td>
+<td>{{ r.observed }}</td><td>{{ r.expected }}</td>
+<td>{% for e in r.evidence %}<div>{{ e }}</div>{% endfor %}{% if r.verify %}<div class="mono muted">Verify: {{ r.verify }}</div>{% endif %}</td></tr>
+{% endfor %}
+</table></details>
+{% endfor %}
+
+<h2>6. Manual verification and sign-off</h2>
+<p>Spot-check at least every FAIL and one PASS per domain using the "Verify by hand" step, then sign. Integrity of this report set: run <code>sha256sum -c manifest.sha256</code> in the report folder, or <code>vks-validator verify &lt;folder&gt;</code>.</p>
+<table class="sign">
+<tr><th>Role</th><th>Name</th><th>Checks spot-checked (IDs)</th><th>Result agrees (yes / no)</th><th>Date</th><th>Signature</th></tr>
+<tr><td>Platform engineer</td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>Security reviewer</td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>Go-live approver</td><td></td><td></td><td></td><td></td><td></td></tr>
+</table>
+<p><small>Generated by {{ doc.tool.name }} {{ doc.tool.version }}. This file is self-contained: no script, font or image is loaded from anywhere.</small></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,5 @@
+check: OPS-01
+owner: platform@demo.example
+date: 2026-10-02
+evidence: https://wiki.demo.example/vks/runbooks
+expires: 2027-10-02

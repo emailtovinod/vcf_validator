@@ -1,0 +1,43 @@
+# Names the validator expects on a VKS cluster and a Supervisor. Every key can be overridden per
+# site under 'components:' in the validator config. Items marked VERIFY are listed in docs/VERIFY.md
+# and must be confirmed against the Broadcom documentation for your exact release.
+api_paths:
+  cluster: /apis/cluster.x-k8s.io/v1beta1/namespaces/{namespace}/clusters/{name}
+  kubeadmcontrolplanes: /apis/controlplane.cluster.x-k8s.io/v1beta1/namespaces/{namespace}/kubeadmcontrolplanes
+  machinedeployments: /apis/cluster.x-k8s.io/v1beta1/namespaces/{namespace}/machinedeployments
+  machines: /apis/cluster.x-k8s.io/v1beta1/namespaces/{namespace}/machines
+  machinehealthchecks: /apis/cluster.x-k8s.io/v1beta1/namespaces/{namespace}/machinehealthchecks
+  kubernetes_releases: /apis/run.tanzu.vmware.com/v1alpha3/tanzukubernetesreleases   # VERIFY for VCF 9
+  packageinstalls: /apis/packaging.carvel.dev/v1alpha1/packageinstalls
+  packagerepositories: /apis/packaging.carvel.dev/v1alpha1/packagerepositories
+  velero_backups: /apis/velero.io/v1/backups
+cluster_name_label: cluster.x-k8s.io/cluster-name
+system_namespaces:            # regular expressions; workloads here are platform-owned
+  - ^kube-
+  - ^vmware-system-
+  - ^tkg-system$
+  - ^tanzu-
+  - ^svc-
+  - ^avi-system$
+  - ^kapp-controller$
+  - ^secretgen-controller$
+  - ^velero$
+  - ^cert-manager$
+supervisor_controller_namespaces:   # VERIFY
+  - ^vmware-system-capw$
+  - ^vmware-system-vmop$
+  - ^vmware-system-tkg$
+  - ^svc-tkg-
+supervisor_cp_vm_prefix: SupervisorControlPlaneVM   # VERIFY
+core_addons:                  # VERIFY names and namespaces
+  - {name: CoreDNS, kind: deployments, namespace: kube-system, match: "^coredns$", min_ready: 2}
+  - {name: kube-proxy, kind: daemonsets, namespace: kube-system, match: "^kube-proxy$", optional: true}
+  - {name: metrics-server, kind: deployments, namespace: kube-system, match: "^metrics-server$", min_ready: 1}
+  - {name: CNI agent, kind: daemonsets, namespace: kube-system, match: "^(antrea-agent|calico-node)$"}
+  - {name: CNI controller, kind: deployments, namespace: kube-system, match: "^(antrea-controller|calico-kube-controllers)$", min_ready: 1}
+  - {name: CSI controller, kind: deployments, namespace: vmware-system-csi, match: "^vsphere-csi-controller$", min_ready: 1}
+  - {name: CSI node, kind: daemonsets, namespace: vmware-system-csi, match: "^vsphere-csi-node$"}
+  - {name: Cloud provider, kind: deployments, namespace: vmware-system-cloud-provider, match: "^guest-cluster-cloud-provider$", min_ready: 1}
+ako: {namespace: avi-system, statefulset: ako}
+public_registries: [docker.io, registry-1.docker.io, gcr.io, ghcr.io, quay.io, registry.k8s.io, k8s.gcr.io, mcr.microsoft.com, public.ecr.aws]
+cluster_variables: {proxy: proxy, trust: additionalTrustedCAs}   # VERIFY against your ClusterClass

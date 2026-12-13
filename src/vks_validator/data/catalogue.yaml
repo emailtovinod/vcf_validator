@@ -1,0 +1,556 @@
+# Check catalogue for VKS on VCF. Source: "VKS on VCF: Automated Cluster Validation" (requirement v1).
+# One entry per check. `defaults` apply per domain prefix; an entry may override any field.
+# tier: T0 read-only | T1 creates a canary workload | T2 disruptive.   mode: automated | hybrid | attestation
+# A check is "implemented" when a function carries @check("<ID>"); otherwise it reports SKIP.
+defaults:
+  INF: {scope: site, requires: [vcenter], reference: "VMware Cloud Foundation documentation, vCenter and ESXi administration"}
+  SUP: {scope: site, requires: [supervisor], reference: "vSphere Supervisor documentation, Installing and Configuring vSphere Supervisor"}
+  CP: {scope: cluster, requires: [cluster], reference: "vSphere Kubernetes Service documentation, Provisioning and operating VKS clusters"}
+  NODE: {scope: cluster, requires: [cluster], reference: "vSphere Kubernetes Service documentation, Provisioning and operating VKS clusters"}
+  ADD: {scope: cluster, requires: [cluster], reference: "vSphere Kubernetes Service documentation, Installing standard packages on VKS clusters"}
+  REG: {scope: site, requires: [registry], reference: "vSphere Kubernetes Service documentation, Using a private registry and air-gapped operation"}
+  NET: {scope: cluster, requires: [cluster], reference: "vSphere Kubernetes Service documentation, VKS cluster networking"}
+  NSX: {scope: site, requires: [nsx], reference: "NSX Administration Guide"}
+  AVI: {scope: site, requires: [avi], reference: "Avi Load Balancer documentation"}
+  STO: {scope: cluster, requires: [cluster], reference: "vSphere Kubernetes Service documentation, Storage for VKS clusters"}
+  FUN: {scope: cluster, requires: [cluster], tier: T1, reference: "Kubernetes documentation, Concepts and Tasks"}
+  RES: {scope: cluster, requires: [cluster], tier: T2, severity: critical, reference: "Requirement section 12, Resiliency tests"}
+  SEC: {scope: cluster, requires: [cluster], reference: "Kubernetes documentation, Security; VCF Security Configuration Guide"}
+  OBS: {scope: cluster, requires: [cluster], reference: "vSphere Kubernetes Service documentation, Monitoring and logging"}
+  LCM: {scope: cluster, requires: [cluster], reference: "vSphere Kubernetes Service documentation, Updating VKS clusters"}
+  PERF: {scope: cluster, requires: [cluster], tier: T1, severity: minor, reference: "Requirement section 16, Performance baseline"}
+  DRF: {scope: cluster, requires: [cluster], severity: major, reference: "Requirement, Gaps added by the reassessment"}
+  SYN: {scope: cluster, requires: [cluster], tier: T1, severity: major, reference: "Requirement, Gaps added by the reassessment"}
+  OPS: {scope: site, mode: attestation, severity: major, reference: "Requirement, Manual activities and attestations"}
+  PHY: {scope: site, mode: attestation, severity: major, reference: "Requirement, Manual activities and attestations"}
+
+checks:
+# ---- 1. Infrastructure foundation -----------------------------------------------------------
+- {id: INF-01, title: vCenter health, severity: critical,
+   expected: "Appliance health green; services vpxd and wcp started and healthy",
+   remediation: "Open the vCenter Server Management interface, resolve the health alert, and restart the affected service.",
+   verify: "vCenter Server Management (port 5480) > Summary > Health Status; Services > wcp and vpxd."}
+- {id: INF-02, title: Version compatibility, severity: critical,
+   expected: "vCenter, ESXi, NSX, Avi and Kubernetes builds are all in the bundled compatibility matrix",
+   remediation: "Bring the component to a supported build, or update the matrix file if Broadcom has since certified it.",
+   verify: "Compare each version in the report header with the Broadcom Product Interoperability Matrix for your VCF release."}
+- {id: INF-03, title: ESXi host state, severity: critical,
+   expected: "All hosts connected, not in maintenance mode, no unacknowledged alarms",
+   remediation: "Reconnect the host or exit maintenance mode; acknowledge or resolve the hardware alarm.",
+   verify: "vSphere Client > Hosts and Clusters > cluster > Hosts tab: State and Status columns; Monitor > Issues and Alarms."}
+- {id: INF-04, title: HA and DRS, severity: critical,
+   expected: "vSphere HA on with admission control tolerating at least 1 host failure; DRS fully automated",
+   remediation: "Enable vSphere HA and admission control with 'host failures cluster tolerates' of 1 or more; set DRS to Fully Automated (required by Supervisor).",
+   verify: "vSphere Client > cluster > Configure > vSphere Availability and vSphere DRS."}
+- {id: INF-05, title: Capacity headroom, severity: major,
+   expected: "CPU, memory and datastore headroom at least the configured percentage after losing one host (N+1)",
+   remediation: "Add a host or datastore capacity, or reduce reservations, before placing production workloads.",
+   verify: "vSphere Client > cluster > Monitor > Utilization; Datastores > Capacity. Recompute demand / (capacity x (N-1)/N)."}
+- {id: INF-06, title: Time sync, severity: major,
+   expected: "NTP configured on vCenter, ESXi, NSX and Avi; clock difference to the validator below the threshold",
+   remediation: "Point every component at the same NTP sources and correct the drifting clock.",
+   verify: "vCenter Management > Time; host > Configure > Time Configuration; NSX: get ntp-server associations; Avi > Administration > DNS/NTP."}
+- {id: INF-07, title: DNS and PKI, severity: critical,
+   expected: "Forward and reverse DNS resolve for every endpoint; certificates trusted and valid for more than the configured days",
+   remediation: "Fix the A/PTR record, or renew the certificate and add the issuing CA to the trust bundle.",
+   verify: "nslookup <fqdn> and nslookup <ip>; openssl s_client -connect <fqdn>:443 | openssl x509 -noout -dates."}
+- {id: INF-08, title: vSAN and datastores, severity: critical,
+   expected: "Datastores accessible with free space above the threshold; cluster status not red",
+   remediation: "Free or add capacity; resolve vSAN health findings before provisioning.",
+   verify: "vSphere Client > cluster > Monitor > vSAN > Skyline Health, Resyncing Objects and Virtual Objects (policy compliance is not read by this release)."}
+- {id: INF-09, title: Licensing, severity: major,
+   expected: "No evaluation licence; no licence expiring within the configured days",
+   remediation: "Assign production licence keys before go-live.",
+   verify: "vSphere Client > Administration > Licensing; NSX > System > Licenses; Avi > Administration > Licensing."}
+- {id: INF-10, title: Backups, severity: major,
+   expected: "vCenter, NSX and Avi backups configured, last run successful within the RPO",
+   remediation: "Configure a file-based backup schedule and investigate the last failed job.",
+   verify: "vCenter Management > Backup; NSX > System > Backup and Restore; Avi > Administration > Configuration Backup."}
+# ---- 2. Supervisor --------------------------------------------------------------------------
+- {id: SUP-01, title: Supervisor config status, severity: critical, requires: [vcenter],
+   expected: "Supervisor config status RUNNING and Kubernetes status READY, no error messages",
+   remediation: "Open the Supervisor in Workload Management and resolve the reported configuration message.",
+   verify: "vSphere Client > Workload Management > Supervisors: Config Status and Host Config Status columns."}
+- {id: SUP-02, title: Control plane VMs, severity: critical, requires: [vcenter],
+   expected: "3 control plane VMs powered on, each on a different host",
+   remediation: "Power on or redeploy the missing control plane VM; check anti-affinity and host capacity.",
+   verify: "vSphere Client > VMs and Templates > Namespaces folder: SupervisorControlPlaneVM (1..3), Summary > Host."}
+- {id: SUP-03, title: API endpoint, severity: critical,
+   expected: "/readyz and /livez answer ok through the control plane VIP; certificate valid for more than the configured days",
+   remediation: "Check the load balancer virtual service for the Supervisor and the control plane VMs.",
+   verify: "kubectl get --raw='/readyz?verbose' against the Supervisor; openssl s_client -connect <vip>:6443."}
+- {id: SUP-04, title: Nodes and system pods, severity: critical,
+   expected: "All Supervisor nodes Ready; no CrashLoopBackOff or Pending pod in kube-system and vmware-system-* namespaces",
+   remediation: "Describe the failing pod and node; resolve the cause before provisioning clusters.",
+   verify: "kubectl get nodes; kubectl get pods -A | grep -Ev 'Running|Completed' on the Supervisor."}
+- {id: SUP-05, title: Supervisor Services, severity: major, requires: [vcenter],
+   expected: "Every installed Supervisor Service is configured without error and at its desired version",
+   remediation: "Open the service in Workload Management > Services and resolve the reconcile error.",
+   verify: "vSphere Client > Workload Management > Services > select the Supervisor: Status column."}
+- {id: SUP-06, title: Content libraries and Kubernetes releases, severity: major,
+   expected: "Kubernetes releases are available and ready; the current and target releases are present",
+   remediation: "Synchronise the content library or import the missing Kubernetes release image.",
+   verify: "kubectl get kubernetesreleases (or tkr) on the Supervisor; vSphere Client > Content Libraries."}
+- {id: SUP-07, title: vSphere Namespaces, severity: major, requires: [vcenter],
+   expected: "Each configured namespace is RUNNING and has a storage policy, a VM class and an owner or editor",
+   remediation: "Assign the missing storage policy, VM class or permission to the vSphere Namespace.",
+   verify: "vSphere Client > Workload Management > Namespaces > namespace > Summary: Storage, VM Service, Permissions tiles."}
+- {id: SUP-08, title: Cluster API controllers, severity: critical,
+   expected: "Cluster API and VM Operator controller pods running, restarts below the threshold",
+   remediation: "Inspect the controller logs; a restart loop blocks every cluster lifecycle operation.",
+   verify: "kubectl get pods -A on the Supervisor, filter namespaces vmware-system-capw, vmware-system-vmop and svc-tkg-*."}
+- {id: SUP-09, title: Certificates, severity: critical,
+   expected: "Supervisor API certificate and admission webhook CA certificates valid for more than the configured days",
+   remediation: "Rotate the Supervisor certificates before they expire.",
+   verify: "openssl s_client against the Supervisor VIP; kubectl get validatingwebhookconfigurations -o yaml and decode caBundle."}
+- {id: SUP-10, title: Zones, severity: major,
+   expected: "Control plane nodes spread evenly across the vSphere Zones of the Supervisor",
+   remediation: "Rebalance or redeploy so that each zone holds a control plane node.",
+   verify: "kubectl get nodes -L topology.kubernetes.io/zone on the Supervisor."}
+# ---- 3. VKS cluster control plane -----------------------------------------------------------
+- {id: CP-01, title: Cluster object status, severity: critical, requires: [cluster, supervisor],
+   expected: "Cluster, KubeadmControlPlane and MachineDeployments Ready; ready replicas equal desired",
+   remediation: "kubectl describe the object named in the evidence and resolve the condition message.",
+   verify: "kubectl get cluster,kcp,md -n <namespace> on the Supervisor; compare READY and REPLICAS."}
+- {id: CP-02, title: API server, severity: critical,
+   expected: "All /readyz checks ok; p99 latency of the readiness call below the threshold",
+   remediation: "Check control plane node load, etcd latency and the load balancer path to the API VIP.",
+   verify: "kubectl get --raw='/readyz?verbose'; repeat 20 times and time the calls."}
+- {id: CP-03, title: etcd, severity: critical,
+   expected: "An odd number of etcd members, all Ready; API server reports etcd ok",
+   remediation: "Replace the unhealthy control plane machine so that etcd regains full membership.",
+   verify: "kubectl -n kube-system get pods -l component=etcd; for database size and alarms run etcdctl endpoint status on a control plane node (not read by this release)."}
+- {id: CP-04, title: Scheduler and controller manager, severity: major,
+   expected: "One current leader each; restarts below the threshold",
+   remediation: "Inspect the restarting pod's logs; frequent leader changes indicate API or etcd latency.",
+   verify: "kubectl -n kube-system get lease kube-scheduler kube-controller-manager; kubectl -n kube-system get pods."}
+- {id: CP-05, title: Control plane layout, severity: critical, requires: [cluster, supervisor],
+   expected: "Control plane node count meets the SLO tier; nodes spread across hosts or zones",
+   remediation: "Scale the control plane to 3 nodes and make sure each lands on a different host or zone.",
+   verify: "kubectl get machines -n <namespace> on the Supervisor; vSphere Client > VM > Summary > Host."}
+- {id: CP-06, title: Kubernetes version, severity: major, requires: [cluster, supervisor],
+   expected: "Version supported by the matrix; no worker newer than the control plane; skew within one minor",
+   remediation: "Update the control plane first, then the node pools, to a supported Kubernetes release.",
+   verify: "kubectl get nodes -o wide; kubectl get kcp,md -n <namespace> -o wide on the Supervisor."}
+- {id: CP-07, title: Certificates, severity: critical,
+   expected: "API server certificate valid for more than the configured days",
+   remediation: "Trigger a control plane rollout to renew certificates (kubeadm certificates are renewed on rollout).",
+   verify: "openssl s_client -connect <api-vip>:6443 | openssl x509 -noout -dates. Kubelet rotation: check rotateCertificates in the kubelet config on a node."}
+- {id: CP-08, title: Authentication and admission, severity: major,
+   expected: "Anonymous requests are rejected; no role binding for system:anonymous or system:unauthenticated beyond discovery",
+   remediation: "Remove the binding that grants rights to unauthenticated users.",
+   verify: "curl -k https://<api-vip>:6443/api/v1/namespaces (expect 401 or 403). OIDC and admission plugin flags: inspect kube-apiserver manifest on a control plane node."}
+# ---- 4. Worker nodes ------------------------------------------------------------------------
+- {id: NODE-01, title: Readiness, severity: critical,
+   expected: "All nodes Ready; no disk, memory, PID or network pressure",
+   remediation: "kubectl describe node; free resources or replace the machine.",
+   verify: "kubectl get nodes; kubectl describe node <name> | grep -A8 Conditions."}
+- {id: NODE-02, title: Machine to VM mapping, severity: major, requires: [cluster, supervisor],
+   expected: "Each Machine is Running with a provider ID and a node, and maps to one powered-on VM",
+   remediation: "Delete the stuck Machine so that Cluster API recreates it; investigate orphaned VMs.",
+   verify: "kubectl get machines -n <namespace> -o wide on the Supervisor; find each VM in the vSphere Client."}
+- {id: NODE-03, title: Sizing, severity: major,
+   expected: "Pod CPU and memory requests below the configured share of allocatable on every node",
+   remediation: "Add workers or choose a larger VM class.",
+   verify: "kubectl describe node <name> | grep -A6 'Allocated resources'."}
+- {id: NODE-04, title: OS and runtime, severity: major,
+   expected: "OS image, kernel and container runtime identical within each node pool",
+   remediation: "Roll the node pool so that all machines come from the same Kubernetes release image.",
+   verify: "kubectl get nodes -o wide: OS-IMAGE, KERNEL-VERSION, CONTAINER-RUNTIME columns."}
+- {id: NODE-05, title: Kubelet, severity: major,
+   expected: "Kubelet version and pod capacity identical within each node pool",
+   remediation: "Complete the interrupted rolling update of the node pool.",
+   verify: "kubectl get nodes -o custom-columns=NAME:.metadata.name,KUBELET:.status.nodeInfo.kubeletVersion,PODS:.status.capacity.pods."}
+- {id: NODE-06, title: Resource use, severity: major,
+   expected: "CPU and memory use below the configured thresholds on every node",
+   remediation: "Scale out the pool or move workloads.",
+   verify: "kubectl top nodes. Disk, inode and ephemeral storage: kubectl describe node (pressure conditions) or df on the node."}
+- {id: NODE-07, title: Spread, severity: major,
+   expected: "No single zone or ESXi host holds more than the configured share of workers",
+   remediation: "Rebalance with DRS or re-create machines so that a host failure cannot remove most workers.",
+   verify: "kubectl get nodes -L topology.kubernetes.io/zone; vSphere Client > VM > Summary > Host for each node VM."}
+- {id: NODE-08, title: "Time, DNS, proxy on nodes", severity: minor,
+   expected: "chrony in sync; resolv.conf and proxy settings per baseline",
+   skip_reason: "Needs a privileged probe on each node, which the read-only gate does not deploy. Verify by hand.",
+   remediation: "Correct the node configuration through the cluster specification and roll the pool.",
+   verify: "On one node per pool: chronyc tracking; cat /etc/resolv.conf; systemctl show containerd | grep -i proxy."}
+- {id: NODE-09, title: MachineHealthCheck, severity: major, requires: [cluster, supervisor],
+   expected: "A MachineHealthCheck exists for the cluster's worker machines",
+   remediation: "Enable machine health checks for the cluster so that failed workers are replaced automatically.",
+   verify: "kubectl get machinehealthcheck -n <namespace> on the Supervisor."}
+- {id: NODE-10, title: Labels and taints, severity: minor,
+   expected: "Control plane nodes carry the control-plane NoSchedule taint; worker taints match the configured policy",
+   remediation: "Correct labels and taints in the node pool specification, not on live nodes.",
+   verify: "kubectl get nodes -o custom-columns=NAME:.metadata.name,TAINTS:.spec.taints."}
+# ---- 5. Add-ons and packages ----------------------------------------------------------------
+- {id: ADD-01, title: Core add-ons, severity: critical,
+   expected: "CoreDNS, kube-proxy, metrics-server, CNI, CSI and cloud provider running; 2 or more replicas where HA applies",
+   remediation: "Describe the failing workload; check image pulls from the private registry.",
+   verify: "kubectl get deploy,ds -A | grep -E 'coredns|kube-proxy|metrics-server|antrea|calico|csi|cloud-provider'."}
+- {id: ADD-02, title: kapp-controller and PackageInstalls, severity: major,
+   expected: "Every PackageInstall reports ReconcileSucceeded",
+   remediation: "kubectl describe the PackageInstall; fix values or the unreachable image and let it reconcile.",
+   verify: "kubectl get packageinstall -A (pkgi)."}
+- {id: ADD-03, title: Package repository, severity: major, requires: [cluster, registry],
+   expected: "Every PackageRepository reconciled, served from the private registry",
+   remediation: "Point the repository at the internal registry copy of the package bundle.",
+   verify: "kubectl get packagerepository -A -o wide."}
+- {id: ADD-04, title: Standard packages, severity: minor,
+   expected: "Every package listed in addons.required_packages is installed and reconciled",
+   remediation: "Install the missing package from the internal package repository.",
+   verify: "kubectl get packageinstall -A; compare with the required list in the config."}
+- {id: ADD-05, title: CPI and CSI versions, severity: major,
+   expected: "Cloud provider and CSI driver images are listed for this Kubernetes release in the compatibility matrix",
+   remediation: "Use the versions shipped with the Kubernetes release; do not override system add-on images.",
+   verify: "kubectl get pods -n vmware-system-csi -o jsonpath='{..image}'; compare with the VKS release notes."}
+- {id: ADD-06, title: Cluster-wide pod health, severity: major,
+   expected: "No pod Pending, CrashLoopBackOff, OOMKilled or above the restart threshold",
+   remediation: "kubectl describe pod and kubectl logs --previous for each pod listed.",
+   verify: "kubectl get pods -A | grep -Ev 'Running|Completed'."}
+- {id: ADD-07, title: Warning events, severity: minor,
+   expected: "No critical warning event within the configured window",
+   remediation: "Resolve the cause named by each event.",
+   verify: "kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp."}
+# ---- 6. Registry and image supply -----------------------------------------------------------
+- {id: REG-01, title: Registry reachability, severity: critical,
+   expected: "Registry resolves in DNS, answers on its port and presents a trusted certificate",
+   remediation: "Fix DNS, firewall or the registry certificate chain.",
+   verify: "curl --cacert <ca> https://<registry>/v2/ (expect 200 or 401). From a node: crictl pull <registry>/<image>."}
+- {id: REG-02, title: Trust bundle, severity: critical,
+   expected: "Registry certificate verifies against the configured CA without bypass; clusters carry an additional trusted CA",
+   remediation: "Add the registry CA to the cluster trust configuration and roll the nodes; never use insecure registries.",
+   verify: "kubectl get cluster <name> -n <ns> -o yaml | grep -i -A3 trust; openssl verify -CAfile <ca> <registry-cert>."}
+- {id: REG-03, title: Pull test, severity: critical, tier: T1,
+   expected: "A test image pulls on every node pool within the threshold",
+   remediation: "Check registry reachability and trust from the node pool.", verify: "kubectl run pulltest --image=<registry>/<test-image> on each pool; time to Running."}
+- {id: REG-04, title: Pull credentials, severity: major,
+   expected: "No Harbor robot account expired or expiring within the configured days",
+   remediation: "Renew the robot account and update the image pull secrets that use it.",
+   verify: "Harbor > Administration > Robot Accounts: Expiration column."}
+- {id: REG-05, title: Image completeness, severity: critical,
+   expected: "Every image in the required-images list exists in the registry by digest or tag",
+   remediation: "Copy the missing image across the air gap (imgpkg copy) before any rollout.",
+   verify: "crane digest <registry>/<repo>@<digest> or curl -I https://<registry>/v2/<repo>/manifests/<digest>."}
+- {id: REG-06, title: Public egress, severity: major, requires: [cluster],
+   scope: cluster,
+   expected: "No pod references a public registry and no pull from a public registry was attempted",
+   remediation: "Relocate the image to the private registry and correct the workload's image reference.",
+   verify: "kubectl get pods -A -o jsonpath='{..image}' | tr ' ' '\\n' | sort -u; kubectl get events -A | grep -i pull."}
+# ---- 7. Pod and cluster networking ----------------------------------------------------------
+- {id: NET-01, title: CNI health, severity: critical,
+   expected: "CNI agent ready on every node and CNI controller available",
+   remediation: "Describe the failing agent pod; check the node's overlay connectivity and MTU.",
+   verify: "kubectl -n kube-system get ds,deploy | grep -E 'antrea|calico'."}
+- {id: NET-02, title: CIDR plan, severity: major, requires: [cluster, supervisor],
+   expected: "Pod and Service CIDRs do not overlap infrastructure networks; pod CIDR at least the configured share free",
+   remediation: "CIDRs cannot be changed in place; rebuild the cluster with non-overlapping ranges.",
+   verify: "kubectl get cluster <name> -n <ns> -o jsonpath='{.spec.clusterNetwork}'; compare with the IP plan."}
+- {id: NET-03, title: Pod to pod, severity: critical, tier: T1, expected: "Cross-node and cross-zone connectivity succeeds; latency under baseline",
+   verify: "Run two pods on different nodes and ping / curl between them."}
+- {id: NET-04, title: DNS, severity: critical,
+   expected: "CoreDNS available with 2 or more ready replicas and restarts below the threshold",
+   remediation: "Scale CoreDNS to at least 2 replicas and inspect its logs for upstream errors.",
+   verify: "kubectl -n kube-system get deploy coredns. Lookup latency is measured by the T1 tests: kubectl run -it dnsutils -- nslookup kubernetes.default."}
+- {id: NET-05, title: Service types, severity: critical, tier: T1, expected: "ClusterIP, NodePort and LoadBalancer services reachable",
+   verify: "Expose a test deployment with each service type and curl it."}
+- {id: NET-06, title: Ingress, severity: major, tier: T1, expected: "Ingress controller answers HTTP 200 through the VIP with a valid certificate",
+   verify: "curl -v https://<ingress-host>/ through the ingress VIP."}
+- {id: NET-07, title: NetworkPolicy, severity: major, tier: T1, expected: "Default deny blocks and an allow rule permits, as expected",
+   verify: "Apply a default-deny policy in a test namespace and confirm traffic is blocked, then allowed."}
+- {id: NET-08, title: Egress, severity: major, tier: T1, expected: "Approved endpoints reachable; SNAT source IP matches the design",
+   verify: "From a pod, curl an approved endpoint and check the source IP seen by the target."}
+- {id: NET-09, title: MTU, severity: major, tier: T1, expected: "No fragmentation across the overlay",
+   verify: "From a pod: ping -M do -s <mtu-28> <pod on another node>."}
+- {id: NET-10, title: Proxy and NO_PROXY, severity: minor, requires: [cluster, supervisor],
+   expected: "Cluster proxy settings match the baseline in network.proxy",
+   remediation: "Correct the proxy variable in the cluster specification; nodes are rolled automatically.",
+   verify: "kubectl get cluster <name> -n <ns> -o yaml | grep -i -A8 proxy."}
+# ---- 8. NSX ---------------------------------------------------------------------------------
+- {id: NSX-01, title: Manager cluster, severity: critical,
+   expected: "Management and control cluster STABLE with 3 nodes online",
+   remediation: "Restore the missing manager node; do not operate production on a degraded manager cluster.",
+   verify: "NSX > System > Appliances; or GET /api/v1/cluster/status."}
+- {id: NSX-02, title: Transport nodes, severity: critical,
+   expected: "All host and edge transport nodes: configuration state success, status UP",
+   remediation: "Resolve the configuration error on the transport node (NSX > System > Fabric > Nodes).",
+   verify: "NSX > System > Fabric > Hosts and Edge Transport Nodes: Configuration State and Node Status."}
+- {id: NSX-03, title: Tunnels, severity: critical,
+   expected: "All TEP tunnels up",
+   remediation: "Check TEP VLAN, MTU and BFD between the hosts named in the evidence.",
+   verify: "NSX > System > Fabric > Hosts > node > Tunnels."}
+- {id: NSX-04, title: MTU, severity: major,
+   expected: "Global physical uplink MTU at least the configured minimum (1600)",
+   remediation: "Raise the MTU end to end on the transport VLAN, then in NSX global configuration.",
+   verify: "NSX > System > Fabric > Settings > Global Fabric Settings; vmkping -S vxlan -d -s 1572 <remote TEP> on a host."}
+- {id: NSX-05, title: Edge cluster, severity: critical,
+   expected: "Every edge cluster and each member UP",
+   remediation: "Restore the failed edge node; a single edge leaves north-south traffic without failover.",
+   verify: "NSX > System > Fabric > Nodes > Edge Clusters. CPU and memory: Edge Transport Nodes > node > Monitor (not read by this release)."}
+- {id: NSX-06, title: Gateways and routing, severity: critical,
+   expected: "Tier-0 gateways realized; every BGP neighbour ESTABLISHED",
+   remediation: "Check the BGP peer, VLAN and firewall towards the top-of-rack switches.",
+   verify: "NSX > Networking > Tier-0 Gateways > gateway > BGP > BGP Neighbors: Status."}
+- {id: NSX-07, title: Supervisor network objects, severity: major,
+   expected: "All segments realized without error",
+   remediation: "Open the segment's realization error and resolve it.",
+   verify: "NSX > Networking > Segments: Status column."}
+- {id: NSX-08, title: IP pools and blocks, severity: major,
+   expected: "Every IP pool below the configured utilisation",
+   remediation: "Extend the ingress or egress range before it is exhausted.",
+   verify: "NSX > Networking > IP Address Pools: Usage."}
+- {id: NSX-09, title: Distributed firewall, severity: major, mode: hybrid,
+   expected: "No allow rule from any to any on any service outside the approved list",
+   remediation: "Tighten the rule, or record an approved exception in the allowlist (dfw_any_any_rules) with owner and expiry.",
+   verify: "NSX > Security > Distributed Firewall: review rules with Any source, destination and service."}
+- {id: NSX-10, title: NSX load balancer, severity: minor,
+   expected: "NSX load balancer services realized (only if used instead of Avi)",
+   remediation: "Plan migration to Avi; the NSX load balancer entitlement in VCF 9 ends on 30 May 2027.",
+   verify: "NSX > Networking > Load Balancing: Status of each load balancer and virtual server."}
+- {id: NSX-11, title: Alarms, severity: major,
+   expected: "No open alarm of severity CRITICAL or HIGH",
+   remediation: "Follow the recommended action of each alarm.",
+   verify: "NSX > Home > Alarms, filter Status = Open."}
+- {id: NSX-12, title: Certificates and backup, severity: major,
+   expected: "No certificate expiring within the configured days; last backup successful within the RPO",
+   remediation: "Replace the expiring certificate; fix the backup target.",
+   verify: "NSX > System > Certificates; NSX > System > Backup and Restore."}
+# ---- 9. Avi load balancer -------------------------------------------------------------------
+- {id: AVI-01, title: Controller cluster, severity: critical,
+   expected: "Three controller nodes active, cluster up with HA",
+   remediation: "Restore the missing controller node.",
+   verify: "Avi > Administration > Controller > Nodes; or GET /api/cluster/runtime."}
+- {id: AVI-02, title: Version compatibility, severity: major,
+   expected: "Avi version is listed in the compatibility matrix for this VCF release",
+   remediation: "Upgrade Avi to a build that Broadcom lists as interoperable with your NSX and vCenter.",
+   verify: "Avi > Administration > Controller > Software; compare with the Product Interoperability Matrix."}
+- {id: AVI-03, title: Cloud connector, severity: critical,
+   expected: "Every cloud in state PLACEMENT_READY",
+   remediation: "Open the cloud status and resolve the vCenter or NSX connection error.",
+   verify: "Avi > Infrastructure > Clouds: status icon green."}
+- {id: AVI-04, title: Service Engine groups, severity: major,
+   expected: "Each Service Engine group provides HA (not N+0 with a single Service Engine)",
+   remediation: "Set an elastic or legacy HA mode with at least 2 Service Engines or a buffer Service Engine.",
+   verify: "Avi > Infrastructure > Cloud Resources > Service Engine Group > edit: High Availability Mode."}
+- {id: AVI-05, title: Service Engines, severity: critical,
+   expected: "All Service Engines operational and at one software version",
+   remediation: "Investigate the down Service Engine; finish the interrupted upgrade.",
+   verify: "Avi > Infrastructure > Cloud Resources > Service Engine: Health and Version."}
+- {id: AVI-06, title: Virtual Services, severity: critical,
+   expected: "All Virtual Services operational up with a health score at or above the threshold",
+   remediation: "Check Service Engine capacity and pool member health.",
+   verify: "Avi > Applications > Virtual Services: Health column."}
+- {id: AVI-07, title: Pools, severity: major,
+   expected: "All enabled pool members up",
+   remediation: "Check the health monitor result of each down server.",
+   verify: "Avi > Applications > Pools: Servers up / total."}
+- {id: AVI-08, title: VIP network, severity: major,
+   expected: "Every VIP network subnet below the configured IP utilisation",
+   remediation: "Add a static IP range to the VIP network.",
+   verify: "Avi > Infrastructure > Cloud Resources > Networks: IP address pool usage."}
+- {id: AVI-09, title: AKO, severity: major, requires: [avi, cluster], scope: cluster,
+   expected: "AKO pod running and ready in the cluster",
+   remediation: "kubectl -n avi-system logs ako-0; check the controller address, cloud and Service Engine group in its configuration.",
+   verify: "kubectl -n avi-system get statefulset ako; kubectl -n avi-system get configmap avi-k8s-config -o yaml."}
+- {id: AVI-10, title: Certificates, severity: major,
+   expected: "No controller or Virtual Service certificate expiring within the configured days",
+   remediation: "Replace the certificate named in the evidence.",
+   verify: "Avi > Templates > Security > SSL/TLS Certificates: Valid Until."}
+- {id: AVI-11, title: Alerts and events, severity: major,
+   expected: "No open alert of level HIGH",
+   remediation: "Resolve the condition behind each alert.",
+   verify: "Avi > Operations > Alerts."}
+- {id: AVI-12, title: Operations hygiene, severity: minor,
+   expected: "NTP, DNS and a configuration backup schedule are present",
+   remediation: "Configure the missing setting under Administration.",
+   verify: "Avi > Administration > DNS/NTP; Administration > Configuration Backup; Operations > Notifications > Syslog."}
+- {id: AVI-13, title: Data path, severity: critical,
+   expected: "Every configured probe URL answers below HTTP 500 within the latency threshold",
+   remediation: "Trace the VIP: Virtual Service, Service Engine placement, pool members.",
+   verify: "curl -sk -o /dev/null -w '%{http_code} %{time_total}' <probe url> from the jump host."}
+# ---- 10. Storage and CSI --------------------------------------------------------------------
+- {id: STO-01, title: Storage policies, severity: critical,
+   expected: "At least one StorageClass and exactly one default",
+   remediation: "Assign a storage policy to the vSphere Namespace and set the default class in the cluster specification.",
+   verify: "kubectl get storageclass."}
+- {id: STO-02, title: CSI components, severity: critical,
+   expected: "CSI controller available and CSI node pods ready on every node",
+   remediation: "Describe the failing CSI pod; check its image pull and Supervisor connectivity.",
+   verify: "kubectl -n vmware-system-csi get deploy,ds."}
+- {id: STO-03, title: Dynamic provisioning, severity: critical, tier: T1, expected: "RWO PVC bound in under 30 s; data intact", verify: "Create a PVC and a pod that writes and reads a file."}
+- {id: STO-04, title: RWX volumes, severity: minor, tier: T1, expected: "vSAN File Services volume works, if licensed", verify: "Create a ReadWriteMany PVC and mount it from two pods."}
+- {id: STO-05, title: Volume expansion, severity: minor, tier: T1, expected: "Online expansion of a test PVC works", verify: "kubectl patch pvc to a larger size and watch the capacity."}
+- {id: STO-06, title: Snapshots, severity: minor, tier: T1, expected: "VolumeSnapshotClass present; snapshot and restore work", verify: "Create a VolumeSnapshot and restore it to a new PVC."}
+- {id: STO-07, title: Reattach, severity: major, tier: T2, expected: "After a node drain the volume follows the pod within the threshold", verify: "Drain the node of a pod with a PVC and time the restart."}
+- {id: STO-08, title: Orphans and quota, severity: major,
+   expected: "No PersistentVolume Released or Failed; no PVC Pending or Lost",
+   remediation: "Delete the orphaned volume after confirming its data is not needed.",
+   verify: "kubectl get pv | grep -Ev 'Bound'; kubectl get pvc -A | grep -Ev Bound. Stale CNS volumes: vSphere Client > cluster > Monitor > Cloud Native Storage > Container Volumes."}
+- {id: STO-09, title: Latency, severity: minor, tier: T1, expected: "Short fio run within baseline", verify: "Run fio on a test PVC."}
+# ---- 11. Functional tests (T1) --------------------------------------------------------------
+- {id: FUN-01, title: "Deploy, roll out, roll back a 3-replica app", severity: critical, expected: "Ready in under 60 s; rollback works"}
+- {id: FUN-02, title: Topology spread, severity: major, expected: "At least 2 hosts or zones used"}
+- {id: FUN-03, title: Service type LoadBalancer, severity: critical, expected: "VIP in under 120 s; HTTP 200; VIP freed"}
+- {id: FUN-04, title: Ingress with TLS, severity: major, expected: "Valid certificate; correct routing"}
+- {id: FUN-05, title: HPA scale-out, severity: minor, expected: "Replicas increase under load"}
+- {id: FUN-06, title: PodDisruptionBudget and drain, severity: major, expected: "No PDB violation"}
+- {id: FUN-07, title: Quota and LimitRange, severity: minor, expected: "Over-quota request rejected"}
+- {id: FUN-08, title: RBAC and SSO, severity: major, mode: hybrid, expected: "Matches expected matrix"}
+- {id: FUN-09, title: Pod Security, severity: major, expected: "Privileged pod rejected in restricted namespace"}
+- {id: FUN-10, title: Registry round trip, severity: critical, expected: "Pull succeeds"}
+- {id: FUN-11, title: "Scale worker pool by one, then back", severity: major, expected: "Node Ready in under 10 min; clean removal"}
+# ---- 12. Resiliency tests (T2, non-production only) -----------------------------------------
+- {id: RES-01, title: Power off one worker VM, expected: "Recovery within configured RTO"}
+- {id: RES-02, title: Power off one control plane VM, expected: "No API downtime beyond threshold"}
+- {id: RES-03, title: Stop one etcd member, expected: "Healthy 3 of 3 after recovery"}
+- {id: RES-04, title: Host maintenance mode with evacuation, mode: hybrid, expected: "No lost pods; HA restart time recorded"}
+- {id: RES-05, title: Sequential drain of all workers, expected: "Zero failed requests"}
+- {id: RES-06, title: Disable one Avi Service Engine, mode: hybrid, expected: "Failover under threshold"}
+- {id: RES-07, title: Avi controller leader failover, mode: hybrid, expected: "No Virtual Service downtime"}
+- {id: RES-08, title: NSX Edge node maintenance mode, mode: hybrid, expected: "Packet loss under threshold"}
+- {id: RES-09, title: Stop one NSX Manager node, mode: hybrid, expected: "API reachable; no data path impact"}
+- {id: RES-10, title: vSAN host maintenance (ensure accessibility), mode: hybrid, expected: "No I/O errors"}
+- {id: RES-11, title: Delete CoreDNS pods during a DNS probe, expected: "Failures under threshold"}
+- {id: RES-12, title: Supervisor control plane VM loss, mode: hybrid, expected: "No guest cluster impact"}
+- {id: RES-13, title: Backup and restore of the canary namespace, expected: "Restore succeeds; RPO and RTO recorded"}
+# ---- 13. Security and compliance ------------------------------------------------------------
+- {id: SEC-01, title: CIS Kubernetes benchmark, severity: major, mode: hybrid, tier: T1,
+   expected: "No failures against baseline",
+   skip_reason: "Needs the kube-bench companion image running on the nodes; not part of the read-only gate in this release.",
+   verify: "Run kube-bench as a Job on a control plane and a worker node and triage the findings."}
+- {id: SEC-02, title: Pod Security Admission, severity: major,
+   expected: "Every non-system namespace enforces at least the configured Pod Security level",
+   remediation: "Label the namespace pod-security.kubernetes.io/enforce=<level>, or record it in the allowlist (privileged_namespaces).",
+   verify: "kubectl get ns -L pod-security.kubernetes.io/enforce."}
+- {id: SEC-03, title: RBAC review, severity: critical, mode: hybrid,
+   expected: "No cluster-admin binding outside the approved list; no binding for anonymous or unauthenticated users",
+   remediation: "Remove the binding, or record the subject in the allowlist (cluster_admin_subjects) with owner and expiry.",
+   verify: "kubectl get clusterrolebindings -o wide | grep cluster-admin."}
+- {id: SEC-04, title: Secrets encryption at rest, severity: major,
+   expected: "etcd encryption configuration enabled",
+   skip_reason: "The encryption configuration is a file on the control plane nodes and is not visible through the API. Verify by hand.",
+   verify: "On a control plane node: grep encryption-provider-config /etc/kubernetes/manifests/kube-apiserver.yaml."}
+- {id: SEC-05, title: Audit logging, severity: major, tier: T1,
+   expected: "API audit enabled and forwarded; a test event arrives",
+   skip_reason: "Needs a test event traced to the log platform; not part of the read-only gate in this release.",
+   verify: "On a control plane node: grep audit /etc/kubernetes/manifests/kube-apiserver.yaml; search the log platform for a recent audit event."}
+- {id: SEC-06, title: TLS posture, severity: major, scope: site, requires: [],
+   expected: "Every endpoint negotiates TLS 1.2 or higher with a strong cipher and refuses TLS 1.0 and 1.1",
+   remediation: "Disable legacy protocols and weak ciphers on the endpoint.",
+   verify: "openssl s_client -tls1_1 -connect <host>:443 (must fail); nmap --script ssl-enum-ciphers -p 443 <host>."}
+- {id: SEC-07, title: Image policy, severity: major,
+   expected: "Every running image comes from an approved registry and carries a tag other than latest, or a digest",
+   remediation: "Relocate the image to the approved registry and pin it by tag or digest.",
+   verify: "kubectl get pods -A -o jsonpath='{..image}' | tr ' ' '\\n' | sort -u."}
+- {id: SEC-08, title: Risky pods, severity: major, mode: hybrid,
+   expected: "No privileged, hostNetwork, hostPID or hostPath pod outside system namespaces and the approved list",
+   remediation: "Remove the privilege, or record the workload in the allowlist (risky_pods) with owner and expiry.",
+   verify: "kubectl get pods -A -o json | jq for securityContext.privileged, hostNetwork, hostPID, volumes[].hostPath."}
+- {id: SEC-09, title: Segmentation, severity: major,
+   expected: "Every non-system namespace has a default-deny ingress NetworkPolicy",
+   remediation: "Add a NetworkPolicy with an empty podSelector and policyTypes [Ingress] to the namespace.",
+   verify: "kubectl get networkpolicy -A."}
+- {id: SEC-10, title: Vulnerability scan, severity: major, mode: hybrid,
+   expected: "No critical findings beyond policy",
+   skip_reason: "Read the scan results in Harbor; a bundled scanner is deliberately not shipped in the core image.",
+   verify: "Harbor > Projects > repository > Artifacts: Vulnerabilities column; check the scanner database date."}
+- {id: SEC-11, title: Accounts and credentials, severity: major, scope: site, requires: [vcenter], mode: hybrid,
+   expected: "No enabled local appliance account with a password expiring within the configured days",
+   remediation: "Rotate the password and record the new expiry.",
+   verify: "vCenter Management > Administration > Local accounts; NSX: get user <name> password-expiration. Default passwords are not tested by this tool."}
+- {id: SEC-12, title: Least privilege, severity: major, mode: hybrid,
+   expected: "The validator's own identity cannot create, change or delete workloads",
+   remediation: "Bind the validator to the read-only ClusterRole in deploy/k8s; use Auditor and Read-only roles on NSX, Avi and vCenter.",
+   verify: "kubectl auth can-i --list --as=<validator identity>."}
+# ---- 14. Observability ----------------------------------------------------------------------
+- {id: OBS-01, title: Metrics pipeline, severity: major,
+   expected: "Metrics API available; all Prometheus targets up when Prometheus is configured",
+   remediation: "Fix metrics-server or the scrape target that is down.",
+   verify: "kubectl top nodes; Prometheus > Status > Targets."}
+- {id: OBS-02, title: Log forwarding, severity: major, mode: hybrid, tier: T1, expected: "Marker log line arrives within 2 min", verify: "Emit a marker line from a pod and search for it in the log platform."}
+- {id: OBS-03, title: Alert routing, severity: major, mode: hybrid, tier: T1, expected: "Test alert delivered", verify: "Fire a test alert to Alertmanager and confirm the receiver got it."}
+- {id: OBS-04, title: Dashboards, severity: minor, mode: hybrid, scope: site, requires: [grafana],
+   expected: "Every dashboard in observability.required_dashboards exists",
+   remediation: "Import the missing dashboard.", verify: "Grafana > Dashboards: search for each required title."}
+- {id: OBS-05, title: Infrastructure monitoring, severity: major, mode: hybrid, scope: site, requires: [],
+   expected: "vCenter and NSX forward their logs to a remote collector",
+   remediation: "Configure syslog forwarding to the central log platform (VCF Operations for Logs or equivalent).",
+   verify: "vCenter Management > Syslog; NSX: get logging-servers. Alert definitions in VCF Operations: review by hand."}
+- {id: OBS-06, title: Retention and capacity, severity: minor, mode: hybrid, scope: site, requires: [prometheus],
+   expected: "Prometheus retention at least the configured number of days",
+   remediation: "Raise retention or add storage to the metrics store.", verify: "Prometheus > Status > Command-Line Flags: storage.tsdb.retention.time."}
+# ---- 15. Lifecycle and upgrade readiness ----------------------------------------------------
+- {id: LCM-01, title: Upgrade path, severity: major, requires: [cluster, supervisor, target_version],
+   expected: "Target is at most one minor version ahead and its Kubernetes release is available on the Supervisor",
+   remediation: "Upgrade one minor version at a time; import the target Kubernetes release first.",
+   verify: "kubectl get kubernetesreleases on the Supervisor; compare with the cluster's current version."}
+- {id: LCM-02, title: Rolling update headroom, severity: major, requires: [cluster, vcenter],
+   expected: "The vSphere cluster has free memory for one surge node of the largest size in use",
+   remediation: "Free capacity or add a host before starting the rolling update.",
+   verify: "vSphere Client > cluster > Monitor > Utilization; compare free memory with the VM class of the node pool. IP headroom: see NSX-08 / AVI-08."}
+- {id: LCM-03, title: Drain blockers, severity: major,
+   expected: "No PodDisruptionBudget with zero allowed disruptions; no bare pod",
+   remediation: "Raise replicas or relax the PDB; give bare pods a controller.",
+   verify: "kubectl get pdb -A (ALLOWED DISRUPTIONS column); kubectl get pods -A -o json | jq for missing ownerReferences."}
+- {id: LCM-04, title: Deprecated APIs, severity: major, requires: [cluster, target_version],
+   expected: "No API in use that is removed in the target version",
+   remediation: "Migrate the manifests to the replacement API version before upgrading.",
+   verify: "kubectl get --raw /metrics | grep apiserver_requested_deprecated_apis."}
+- {id: LCM-05, title: Add-on compatibility, severity: major, requires: [cluster, target_version],
+   expected: "The target Kubernetes version is listed in the compatibility matrix",
+   remediation: "Choose a target release that Broadcom lists for your Supervisor version.",
+   verify: "VKS release notes and the Product Interoperability Matrix for the target release."}
+- {id: LCM-06, title: Target images present, severity: critical, scope: site, requires: [registry],
+   expected: "Same as REG-05, for the images of the target release",
+   remediation: "Copy the target release images across the air gap first.",
+   verify: "See REG-05."}
+- {id: LCM-07, title: Recent backup, severity: major,
+   expected: "A completed Velero backup exists within the RPO",
+   remediation: "Run a backup and confirm it completes before the change.",
+   verify: "velero backup get; or kubectl -n velero get backups."}
+- {id: LCM-08, title: Admission webhooks, severity: critical,
+   expected: "No webhook with failurePolicy Fail whose backing service has no ready endpoint",
+   remediation: "Restore the webhook's backend or set failurePolicy Ignore; a dead webhook blocks node replacement.",
+   verify: "kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations; kubectl get endpoints for each service."}
+# ---- 16. Performance baseline (T1) ----------------------------------------------------------
+- {id: PERF-01, title: API server latency, expected: "p50 and p99 recorded for create, list, delete of 100 objects"}
+- {id: PERF-02, title: Pod startup time, expected: "p95 recorded for 50 pods with a cached image"}
+- {id: PERF-03, title: Network throughput and latency, expected: "iperf3 same node, cross node, cross zone, through the load balancer"}
+- {id: PERF-04, title: Storage IOPS and latency, expected: "Short fio run per storage class"}
+- {id: PERF-05, title: Load balancer capacity, expected: "Connection rate and throughput to a VIP"}
+- {id: PERF-06, title: etcd latency, tier: T0, expected: "WAL fsync and commit p99 from etcd metrics",
+   skip_reason: "etcd metrics are only reachable from the control plane nodes; not collected by this release."}
+- {id: PERF-07, title: Scale sanity, tier: T0, expected: "Pods per node and object counts against configured limits"}
+# ---- Drift (Day 2) --------------------------------------------------------------------------
+- {id: DRF-01, title: Cluster spec matches its Git source, expected: "No difference"}
+- {id: DRF-02, title: Add-on and package versions match the approved baseline, expected: "No difference"}
+- {id: DRF-03, title: "Supervisor, NSX and Avi configuration matches the Day 0 snapshot", scope: site, expected: "No difference"}
+- {id: DRF-04, title: Unmanaged changes, expected: "No object edited outside the pipeline"}
+- {id: DRF-05, title: Score regression against the last accepted run, expected: "No regression (use the compare command)"}
+# ---- Synthetic probes (Day 2, continuous) ---------------------------------------------------
+- {id: SYN-01, title: "Synthetic API probe: create and delete a ConfigMap", expected: "Succeeds"}
+- {id: SYN-02, title: Synthetic DNS probe, expected: "In-cluster and external names resolve"}
+- {id: SYN-03, title: Synthetic HTTP probe through the load balancer VIP, expected: "HTTP 200"}
+- {id: SYN-04, title: Synthetic storage probe, expected: "Write and read on a canary PVC"}
+- {id: SYN-05, title: Synthetic registry probe, expected: "Pull a small image by digest"}
+# ---- Operational readiness and physical layer (attestations) --------------------------------
+- {id: OPS-01, title: Runbooks exist for the top failure scenarios, expected: "Current attestation record",
+   remediation: "Write or review the runbooks, then record an attestation file with owner, date, evidence and expiry.",
+   verify: "Open the evidence link in the attestation record and confirm the runbooks are current."}
+- {id: OPS-02, title: On-call rota and escalation path defined, expected: "Current attestation record",
+   remediation: "Define the rota and record an attestation.", verify: "Open the evidence link and confirm the rota covers the go-live date."}
+- {id: OPS-03, title: Change coordination agreed between underlay and platform teams, expected: "Current attestation record",
+   remediation: "Agree the process and record an attestation.", verify: "Open the evidence link and confirm both teams signed."}
+- {id: OPS-04, title: Backup restore drill completed within policy period, expected: "Current attestation record",
+   remediation: "Run a restore drill for vCenter, NSX and Avi and record the result.", verify: "Open the evidence link: date and result of the last drill."}
+- {id: OPS-05, title: Compatibility file within allowed age, mode: automated,
+   expected: "Bundled compatibility matrix is authoritative and younger than the configured age",
+   remediation: "Curate data/compat/matrix.yaml from the Broadcom Product Interoperability Matrix and release notes, set authoritative true and the as_of date, and rebuild the image.",
+   verify: "vks-validator version shows the matrix date; compare with the date of your last review of the interoperability matrix."}
+- {id: PHY-01, title: Redundant power and uplinks per host, expected: "Current attestation record",
+   remediation: "Verify on site and record an attestation.", verify: "Open the evidence link: cabling and power audit."}
+- {id: PHY-02, title: Top-of-rack switch failure tested, expected: "Current attestation record",
+   remediation: "Run the switch failure test in a maintenance window and record the result.", verify: "Open the evidence link: test record."}
+- {id: PHY-03, title: Upstream BGP peers and firewall rules match the design, expected: "Current attestation record",
+   remediation: "Review with the network team and record an attestation.", verify: "Open the evidence link: design review."}
+- {id: PHY-04, title: Physical MTU end to end, expected: "Current attestation record (NSX-04 covers the NSX side)",
+   remediation: "Have the network team confirm switch MTU and record an attestation.", verify: "Open the evidence link; see also NSX-04."}

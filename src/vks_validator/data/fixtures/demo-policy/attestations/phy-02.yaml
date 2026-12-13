@@ -1,0 +1,5 @@
+check: PHY-02
+owner: dc-ops@demo.example
+date: 2025-11-05
+evidence: https://wiki.demo.example/dc/tor-failover-test
+expires: 2026-11-05

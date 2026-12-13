@@ -1,0 +1,5 @@
+check: PHY-04
+owner: network@demo.example
+date: 2026-08-20
+evidence: https://wiki.demo.example/net/mtu-validation
+expires: 2027-08-20

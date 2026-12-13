@@ -1,0 +1,7 @@
+# Allowlists: approved exceptions that hybrid checks would otherwise report.
+# Every entry needs value, owner and expires; expired entries are ignored and reported.
+cluster_admin_subjects: []      # SEC-03   "Kind:name", e.g. "Group:sso:platform-admins@example.internal"
+risky_pods: []                  # SEC-08   "namespace/pod-name-prefix"
+privileged_namespaces: []       # SEC-02   namespace name
+dfw_any_any_rules: []           # NSX-09   "policy/rule"
+#  - {value: "ops-temp/migration", owner: netsec@example.internal, expires: 2027-03-31}

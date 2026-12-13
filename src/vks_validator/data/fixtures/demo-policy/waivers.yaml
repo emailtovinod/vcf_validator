@@ -1,0 +1,11 @@
+waivers:
+  - check: NSX-09
+    target: site
+    owner: netsec@demo.example
+    reason: "Rule ops-temp/migration is needed until the data migration ends (change CHG-4411)."
+    expires: 2027-01-31
+  - check: SEC-07
+    target: prod-02
+    owner: appsec@demo.example
+    reason: "Expired example: shows that an expired waiver no longer helps."
+    expires: 2026-10-01

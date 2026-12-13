@@ -1,0 +1,6 @@
+# Images that must exist in the private registry before the next rollout (REG-05, LCM-06).
+images:
+  - harbor.demo.example/vks/kube-apiserver:v1.34.1
+  - harbor.demo.example/vks/etcd:3.6.4
+  - harbor.demo.example/vks/coredns:v1.12.3
+  - harbor.demo.example/vks/antrea@sha256:abababababababababababababababababababababababababababababababab

@@ -1,0 +1,7 @@
+cluster_admin_subjects:
+  - {value: "Group:sso:platform-admins@demo.example", owner: platform@demo.example, expires: 2027-06-30}
+risky_pods:
+  - {value: "monitoring/node-exporter", owner: observability@demo.example, expires: 2027-06-30}
+privileged_namespaces:
+  - {value: monitoring, owner: observability@demo.example, expires: 2027-06-30}
+dfw_any_any_rules: []

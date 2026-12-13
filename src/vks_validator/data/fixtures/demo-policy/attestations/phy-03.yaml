@@ -1,0 +1,5 @@
+check: PHY-03
+owner: network@demo.example
+date: 2026-08-20
+evidence: https://wiki.demo.example/net/bgp-design-review
+expires: 2027-08-20
