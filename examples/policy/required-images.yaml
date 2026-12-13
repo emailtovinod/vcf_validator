@@ -1,0 +1,4 @@
+# Images that must exist in the private registry before the next rollout or upgrade (REG-05, LCM-06).
+# Use the full reference with a tag or a digest.
+images: []
+#  - harbor.example.internal/vks/kube-apiserver:v1.34.1

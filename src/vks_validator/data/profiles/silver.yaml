@@ -1,0 +1,62 @@
+# SLO profile 'silver' (availability target 99.5%).
+# Illustrative starting values from the requirement; align them with your SLO workbook.
+# Any threshold can be overridden per site under 'thresholds:' in the validator config.
+name: silver
+availability_target: 99.5%
+mandatory_tiers:
+- T0
+- T1
+domain_weights:
+  INF: 3
+  SUP: 3
+  CP: 3
+  NODE: 2
+  ADD: 2
+  REG: 2
+  NET: 2
+  NSX: 3
+  AVI: 3
+  STO: 2
+  FUN: 2
+  RES: 3
+  SEC: 2
+  OBS: 1
+  LCM: 1
+  PERF: 1
+  DRF: 1
+  SYN: 1
+  OPS: 1
+  PHY: 1
+thresholds:
+  cert_min_days: 30
+  license_min_days: 30
+  password_min_days: 30
+  headroom_min_pct: 20
+  datastore_free_min_pct: 20
+  clock_skew_max_s: 2
+  backup_rpo_hours: 24
+  controller_restart_max: 5
+  pod_restart_max: 10
+  api_p99_max_ms: 1000
+  min_control_plane_nodes: 3
+  node_request_max_pct: 80
+  node_cpu_max_pct: 80
+  node_mem_max_pct: 80
+  worker_share_max_pct: 50
+  pod_cidr_free_min_pct: 25
+  nsx_mtu_min: 1600
+  pool_usage_max_pct: 80
+  avi_vs_health_min: 90
+  probe_latency_max_ms: 500
+  event_window_hours: 24
+  critical_event_reasons:
+  - FailedMount
+  - FailedAttachVolume
+  - FailedScheduling
+  - NodeNotReady
+  - OOMKilling
+  - FailedCreatePodSandBox
+  - Evicted
+  psa_min_level: baseline
+  matrix_max_age_days: 180
+  prometheus_retention_min_days: 15

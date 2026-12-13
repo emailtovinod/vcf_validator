@@ -1,0 +1,10 @@
+*
+!src
+!docs
+!examples
+!packaging/vks-validator.py
+!pyproject.toml
+!requirements.lock
+!README.md
+**/__pycache__
+**/*.pyc

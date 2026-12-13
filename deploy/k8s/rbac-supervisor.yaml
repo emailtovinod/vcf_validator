@@ -1,0 +1,41 @@
+# Read-only access for vks-validator on the Supervisor. Apply once per Supervisor, as an
+# administrator. Replace TEAM_NAMESPACE with each vSphere Namespace that owns a cluster to validate
+# (one RoleBinding per namespace).
+# TODO(verify): on your VCF release, confirm that a ClusterRole can be created on the Supervisor by
+# your administrator account; if not, use a vSphere SSO user with the namespace "Can view" role and
+# its kubeconfig instead. See docs/VERIFY.md, item S-5.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: vks-validator-supervisor-readonly
+rules:
+  - apiGroups: [""]
+    resources: [nodes, pods]
+    verbs: [get, list]
+  - apiGroups: [cluster.x-k8s.io]
+    resources: [clusters, machines, machinedeployments, machinehealthchecks, clusterclasses]
+    verbs: [get, list]
+  - apiGroups: [controlplane.cluster.x-k8s.io]
+    resources: [kubeadmcontrolplanes]
+    verbs: [get, list]
+  - apiGroups: [run.tanzu.vmware.com]
+    resources: [tanzukubernetesreleases]
+    verbs: [get, list]
+  - apiGroups: [admissionregistration.k8s.io]
+    resources: [validatingwebhookconfigurations, mutatingwebhookconfigurations]
+    verbs: [get, list]
+  - nonResourceURLs: [/version, /readyz, /livez]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: vks-validator-supervisor-readonly
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: vks-validator-supervisor-readonly
+subjects:
+  - kind: ServiceAccount
+    name: vks-validator
+    namespace: TEAM_NAMESPACE

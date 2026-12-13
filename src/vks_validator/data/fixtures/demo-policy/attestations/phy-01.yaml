@@ -1,0 +1,5 @@
+check: PHY-01
+owner: dc-ops@demo.example
+date: 2026-08-20
+evidence: https://wiki.demo.example/dc/site-a-cabling-audit
+expires: 2027-08-20

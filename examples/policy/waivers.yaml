@@ -1,0 +1,9 @@
+# Waivers: a recorded, time-limited acceptance of one finding. A waived FAIL is reported as WARN
+# and shows owner, reason and expiry in the report. An expired waiver has no effect.
+# target: a cluster name, "site", or "*" (every target).
+waivers: []
+#  - check: NSX-09
+#    target: site
+#    owner: netsec@example.internal
+#    reason: "Rule ops-temp/migration is needed until the migration ends (change CHG-1234)."
+#    expires: 2027-03-31

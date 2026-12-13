@@ -1,0 +1,7 @@
+# One file per attested check (OPS-01..04, PHY-01..04). The file name is free.
+# A missing or expired record fails the check. 'evidence' is where a reviewer finds the proof.
+check: OPS-01
+owner: platform-lead@example.internal
+date: 2026-12-01
+evidence: "Runbook index, document VKS-RB-001 rev 7, reviewed in the December readiness review"
+expires: 2027-12-01

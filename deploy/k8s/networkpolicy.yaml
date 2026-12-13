@@ -1,0 +1,24 @@
+# Egress of the validator Job is limited to DNS and the management endpoints you name.
+# Replace the CIDRs with the addresses of vCenter, NSX, Avi, the registry and the API servers.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vks-validator-egress
+  namespace: vks-validator
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: vks-validator}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - ipBlock: {cidr: 10.10.0.0/24}       # management endpoints: replace
+      ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 6443}

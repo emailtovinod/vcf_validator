@@ -1,0 +1,25 @@
+# Configuration behind `vks-validator demo`. Paths to policy files are filled in at run time.
+site: {name: demo-site-a, environment: pre-production, operator: demo-operator}
+profile: silver
+vcenter: {host: vc01.demo.example, username: svc-vks-validator@vsphere.local, password_env: VCENTER_PASSWORD}
+nsx: {host: nsx01.demo.example, username: svc-vks-validator, password_env: NSX_PASSWORD}
+avi: {host: avi01.demo.example, username: svc-vks-validator, password_env: AVI_PASSWORD}
+registry:
+  host: harbor.demo.example
+  type: harbor
+  username: robot$vks-validator
+  password_env: REGISTRY_PASSWORD
+  approved_prefixes: [harbor.demo.example/]
+supervisor: {kubeconfig: /config/supervisor.kubeconfig}
+clusters:
+  - {name: prod-01, namespace: team-a, kubeconfig: /config/prod-01.kubeconfig}
+  - {name: prod-02, namespace: team-b, kubeconfig: /config/prod-02.kubeconfig}
+network:
+  infrastructure_cidrs: [10.10.0.0/16, 10.20.0.0/16, 172.16.0.0/16]
+  probes: [{name: ingress-vip, url: "https://apps.demo.example/healthz"}]
+observability:
+  prometheus_url: https://prometheus.demo.example
+  grafana_url: https://grafana.demo.example
+  required_dashboards: ["Kubernetes / API server", "Kubernetes / Nodes", "NSX / Edge overview"]
+lifecycle: {target_kubernetes_version: v1.34.1}
+addons: {required_packages: [cert-manager, contour, fluent-bit, prometheus]}

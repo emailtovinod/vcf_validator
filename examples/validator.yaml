@@ -1,0 +1,105 @@
+# vks-validator configuration. Copy, edit, and mount the folder at /config:
+#   -v "$PWD/config:/config:ro"
+# Every key is described in docs/CONFIG-REFERENCE.md. Unknown keys are rejected.
+# Passwords are NEVER written here: use password_env (see creds.env.example) or password_file.
+# Remove a whole section (nsx, avi, registry, ...) when the product is not part of the site;
+# its checks are then reported as SKIP and do not affect the score.
+
+site:
+  name: site-a                      # appears in every report
+  environment: pre-production       # production | pre-production | non-production
+  operator: ""                      # name for the report; default is the OS user
+
+profile: silver                     # SLO tier: bronze | silver | gold | platinum
+
+vcenter:
+  host: vc01.example.internal
+  username: svc-vks-validator@vsphere.local     # vCenter role: Read-only, propagated from the root
+  password_env: VCENTER_PASSWORD
+  ca_bundle: /config/ca/site-root-ca.pem        # PEM file with the issuing CA(s)
+  # verify_tls: false                           # last resort; the run log records it as a warning
+
+nsx:
+  host: nsx01.example.internal                  # the NSX Manager cluster VIP
+  username: svc-vks-validator                   # NSX role: Auditor
+  password_env: NSX_PASSWORD
+  ca_bundle: /config/ca/site-root-ca.pem
+
+avi:
+  host: avi01.example.internal                  # the Avi Controller cluster VIP
+  username: svc-vks-validator                   # Avi role: a read-only role (for example Application-Operator)
+  password_env: AVI_PASSWORD
+  tenant: admin
+  ca_bundle: /config/ca/site-root-ca.pem
+  # api_version: "31.1.2"                       # default: the version the controller reports
+
+registry:
+  host: harbor.example.internal
+  type: harbor                                  # harbor | generic (any OCI distribution registry)
+  username: robot$vks-validator                 # a robot account with pull permission only
+  password_env: REGISTRY_PASSWORD
+  ca_bundle: /config/ca/site-root-ca.pem
+  approved_prefixes:                            # images must come from here (SEC-07)
+    - harbor.example.internal/
+  required_images_file: /policy/required-images.yaml
+
+supervisor:
+  kubeconfig: /config/supervisor.kubeconfig     # token or client certificate; exec plugins do not work
+  # context: wld01-supervisor
+  # vcenter_cluster: domain-c8                  # only when vCenter hosts more than one Supervisor
+
+clusters:
+  - name: prod-01
+    namespace: team-a                           # the vSphere Namespace that owns the cluster
+    kubeconfig: /config/prod-01.kubeconfig
+    # kubeconfig_from_supervisor: true          # alternative: read the <name>-kubeconfig Secret
+    #                                           # (gives the validator cluster-admin; prefer a file)
+    # expected_worker_taints: ["dedicated=gpu:NoSchedule"]
+
+network:
+  infrastructure_cidrs:                         # must not overlap pod and service CIDRs (NET-02)
+    - 10.10.0.0/16
+  probes:                                       # URLs that must answer through the load balancer (AVI-13)
+    - {name: ingress-vip, url: "https://apps.example.internal/healthz"}
+  # proxy:                                      # expected proxy settings of the clusters (NET-10)
+  #   https_proxy: http://proxy.example.internal:3128
+  #   no_proxy: [10.0.0.0/8, .example.internal]
+
+observability:
+  prometheus_url: https://prometheus.example.internal
+  grafana_url: https://grafana.example.internal
+  grafana_token_env: GRAFANA_TOKEN              # a Viewer service account token
+  ca_bundle: /config/ca/site-root-ca.pem
+  required_dashboards:
+    - "Kubernetes / API server"
+
+lifecycle:
+  target_kubernetes_version: v1.34.1            # the version you plan to upgrade to (LCM-01..06)
+  # compatibility_matrix_file: /policy/compatibility-matrix.yaml   # your curated matrix (OPS-05)
+
+addons:
+  required_packages: [cert-manager, contour]    # packages that must be installed and reconciled
+
+policy:                                         # human decisions, recorded as files (docs/RUNBOOK.md step 5)
+  waivers_file: /policy/waivers.yaml
+  allowlists_file: /policy/allowlists.yaml
+  attestations_dir: /policy/attestations
+
+# thresholds:                                   # override single values of the SLO profile
+#   cert_min_days: 45
+
+# components:                                   # override expected names; see docs/VERIFY.md
+#   supervisor_cp_vm_prefix: SupervisorControlPlaneVM
+
+run:
+  tiers: [T0]                                   # this release implements the read-only tier T0
+  concurrency: 8
+  check_timeout_s: 60
+  time_budget_s: 900
+  http_timeout_s: 15
+  retries: 2
+  rate_limit_per_s: 20                          # per run, protects the management planes
+  # exclude: [OBS]                              # check IDs or domain prefixes
+
+scoring:
+  error_blocks_go: true                         # a Critical/Major check that could not run blocks a plain GO

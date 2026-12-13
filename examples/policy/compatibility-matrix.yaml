@@ -1,0 +1,21 @@
+# Compatibility matrix used by INF-02, CP-06, ADD-05, AVI-02 and LCM-05.
+#
+# !!! SAMPLE DATA - NOT AUTHORITATIVE !!!
+# The rows below only show the file format. They are NOT a statement of what Broadcom supports.
+# Before first use: fill the rows from the Broadcom Product Interoperability Matrix and the VKS
+# release notes for your VCF release, set 'authoritative: true' and 'as_of' to the review date,
+# save the file next to your config and point lifecycle.compatibility_matrix_file at it (no image
+# rebuild needed). While 'authoritative' is false, OPS-05 fails and every check that used the
+# matrix says so in its evidence.
+as_of: "2026-12-01"
+authoritative: false
+releases:                       # a release row matches when every discovered version starts with a listed prefix
+  - name: sample-vcf-9.0
+    vcenter: ["9.0"]
+    esxi: ["9.0"]
+    nsx: ["9.0"]
+    avi: ["31.1", "31.2"]
+    kubernetes: ["1.32", "1.33", "1.34"]
+kubernetes_addons:              # per Kubernetes minor: accepted image tag prefixes
+  "1.33": {csi: ["v3.5", "3.5"], cloud-provider: ["v1.33", "1.33"]}
+  "1.34": {csi: ["v3.6", "3.6"], cloud-provider: ["v1.34", "1.34"]}
